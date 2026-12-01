@@ -5,6 +5,7 @@ import {
   cascadeUpdateDescendants,
 } from "./utils/treatmentPagePathUtils";
 import { runAsInternalTreatmentPageOp } from "./utils/treatmentPageDeleteGuard";
+import { scheduleHaaranalyse } from "./oneShot/haaranalyse";
 
 // ============================================================================
 // Helper Functions
@@ -618,6 +619,7 @@ export default {
    */
   bootstrap({ strapi }: any) {
     // Component sanitization is handled by Document Service Middleware in register()
-    // No additional setup needed here
+    // Einmalig: Haaranalyse ohne "unsere Aerztinnen und Aerzte beurteilen" (Abmahnung F 10 0023/26)
+    scheduleHaaranalyse(strapi);
   },
 };
