@@ -5,7 +5,7 @@ import {
   cascadeUpdateDescendants,
 } from "./utils/treatmentPagePathUtils";
 import { runAsInternalTreatmentPageOp } from "./utils/treatmentPageDeleteGuard";
-import { scheduleAbmahnungTexte } from "./oneShot/abmahnungTexte";
+import { scheduleHeilversprechen } from "./oneShot/heilversprechen";
 
 // ============================================================================
 // Helper Functions
@@ -619,7 +619,7 @@ export default {
    */
   bootstrap({ strapi }: any) {
     // Component sanitization is handled by Document Service Middleware in register()
-    // Einmalig: Texte nach Abmahnung F 10 0023/26 (kostenlose Beratung, Medikation)
-    scheduleAbmahnungTexte(strapi);
+    // Einmalig: Heilversprechen entschaerfen (Abmahnung F 10 0023/26)
+    scheduleHeilversprechen(strapi);
   },
 };
