@@ -5,7 +5,6 @@ import {
   cascadeUpdateDescendants,
 } from "./utils/treatmentPagePathUtils";
 import { runAsInternalTreatmentPageOp } from "./utils/treatmentPageDeleteGuard";
-import { scheduleAbmahnungFremdsprachen } from "./oneShot/abmahnungFremdsprachen";
 
 // ============================================================================
 // Helper Functions
@@ -619,7 +618,6 @@ export default {
    */
   bootstrap({ strapi }: any) {
     // Component sanitization is handled by Document Service Middleware in register()
-    // Einmalig: Abmahnung F 10 0023/26 in den fremdsprachigen Fassungen
-    scheduleAbmahnungFremdsprachen(strapi);
+    // No additional setup needed here
   },
 };
