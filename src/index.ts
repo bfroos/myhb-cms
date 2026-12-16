@@ -5,7 +5,6 @@ import {
   cascadeUpdateDescendants,
 } from "./utils/treatmentPagePathUtils";
 import { runAsInternalTreatmentPageOp } from "./utils/treatmentPageDeleteGuard";
-import { scheduleVerweise } from "./oneShot/verweiseReparieren";
 
 // ============================================================================
 // Helper Functions
@@ -619,7 +618,6 @@ export default {
    */
   bootstrap({ strapi }: any) {
     // Component sanitization is handled by Document Service Middleware in register()
-    // Einmalig: verlorene Verweise auf Botox-Seiten wiederherstellen (16.12.2026)
-    scheduleVerweise(strapi);
+    // No additional setup needed here
   },
 };
