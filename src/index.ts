@@ -5,7 +5,6 @@ import {
   cascadeUpdateDescendants,
 } from "./utils/treatmentPagePathUtils";
 import { runAsInternalTreatmentPageOp } from "./utils/treatmentPageDeleteGuard";
-import { scheduleWarnhinweise } from "./oneShot/warnhinweise";
 
 // ============================================================================
 // Helper Functions
@@ -619,7 +618,6 @@ export default {
    */
   bootstrap({ strapi }: any) {
     // Component sanitization is handled by Document Service Middleware in register()
-    // Einmalig: Warnhinweise tr/ar korrigieren (17.12.2026)
-    scheduleWarnhinweise(strapi);
+    // No additional setup needed here
   },
 };
