@@ -5,6 +5,12 @@ import {
   cascadeUpdateDescendants,
 } from "./utils/treatmentPagePathUtils";
 import { runAsInternalTreatmentPageOp } from "./utils/treatmentPageDeleteGuard";
+import {
+  hasDraftAndPublish,
+  protokolliere,
+  restoreIncoming,
+  snapshotIncoming,
+} from "./utils/unidirectionalRelink";
 
 // ============================================================================
 // Helper Functions
@@ -388,6 +394,63 @@ export default {
           });
           throw err;
         }
+      });
+
+      // -----------------------------------------------------------------------
+      // Middleware 0b: Einseitige Verweise beim Veroeffentlichen erhalten
+      //
+      // Wird X neu veroeffentlicht, entsteht eine neue Live-Zeile. Verweise
+      // anderer Live-Eintraege auf X (Teaser, FAQ-Bloecke, Verwandte
+      // Behandlungen, Arzt-Schwerpunkte ...) muessen auf die neue Zeile
+      // umgehaengt werden. Auf Produktion verlor der Strapi-Kern sie
+      // (18.12.2026: 202 von 202 Faellen). Hier: vorher merken, nachher jede
+      // fehlende Zeile ergaenzen und protokollieren. Ergaenzt nur.
+      // Greift bei publish und bei update mit status=published (REST-PUT).
+      // Details: src/utils/unidirectionalRelink.ts
+      // -----------------------------------------------------------------------
+      strapi.documents.use(async (context: any, next: any) => {
+        const { uid, action, params } = context;
+        const istVeroeffentlichen =
+          action === "publish" ||
+          (action === "update" && params?.status === "published");
+        const documentId: string | undefined = params?.documentId;
+        if (
+          !istVeroeffentlichen ||
+          typeof uid !== "string" ||
+          !documentId ||
+          !hasDraftAndPublish(strapi, uid)
+        ) {
+          return next();
+        }
+
+        let snap: Awaited<ReturnType<typeof snapshotIncoming>> = null;
+        try {
+          snap = await snapshotIncoming(strapi, uid, documentId);
+        } catch (err) {
+          strapi.log.error(`[verweise] Vorher-Stand fehlgeschlagen ${uid} ${documentId}: ${err}`);
+        }
+
+        const result = await next();
+
+        if (snap && snap.rows.length) {
+          try {
+            const r = await restoreIncoming(strapi, snap);
+            const zeile = `${action} ${uid} ${documentId} locale=${params?.locale ?? "-"}: ` +
+              `vorher ${r.vorher}, fehlend ${r.fehlend}, ergaenzt ${r.ergaenzt}, uebersprungen ${r.uebersprungen}`;
+            if (r.fehlend) strapi.log.warn(`[verweise] ${zeile}`);
+            else strapi.log.info(`[verweise] ${zeile}`);
+            await protokolliere(strapi, {
+              action,
+              uid,
+              documentId,
+              locale: params?.locale ?? null,
+              ...r,
+            });
+          } catch (err) {
+            strapi.log.error(`[verweise] Nachziehen fehlgeschlagen ${uid} ${documentId}: ${err}`);
+          }
+        }
+        return result;
       });
 
       // -----------------------------------------------------------------------
