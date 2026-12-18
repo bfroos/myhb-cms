@@ -248,6 +248,7 @@ export type RelinkResult = {
   nichtVerloren: number;
   ohneLive: number;
   uebersprungen: number;
+  verwaist: number;
   fehler: number;
   liste: string[];
   hinweise: string[];
@@ -264,6 +265,7 @@ export async function relinkFromDrafts(strapi: any, opts: RelinkOptions = {}): P
     nichtVerloren: 0,
     ohneLive: 0,
     uebersprungen: 0,
+    verwaist: 0,
     fehler: 0,
     liste: [],
     hinweise: [],
@@ -273,22 +275,42 @@ export async function relinkFromDrafts(strapi: any, opts: RelinkOptions = {}): P
   };
   const eltern = elternJeKomponente(strapi);
 
+  const existCache = new Map<string, boolean>();
+  /** Gibt es die Zeile (Eintrag oder Komponente) noch? */
+  async function existiert(uid: string, id: number): Promise<boolean> {
+    const key = `${uid}#${id}`;
+    if (existCache.has(key)) return existCache.get(key)!;
+    const table = strapi.db.metadata.get(uid)?.tableName;
+    const ja = table ? Boolean(await q(strapi, null, table).where({ id }).first("id")) : false;
+    existCache.set(key, ja);
+    return ja;
+  }
+
   const hochCache = new Map<string, { uid: string; id: number; pfad: Schritt[] } | null>();
   async function hoch(type: string, id: number, tiefe = 0): Promise<{ uid: string; id: number; pfad: Schritt[] } | null> {
     const key = `${type}#${id}`;
     if (hochCache.has(key)) return hochCache.get(key)!;
     let erg: { uid: string; id: number; pfad: Schritt[] } | null = null;
     if (tiefe <= 8) {
-      for (const e of eltern.get(type) ?? []) {
-        const row = await q(strapi, null, e.table).where({ [e.cmpCol]: id, component_type: type }).first();
-        if (!row) continue;
-        const s: Schritt = { table: e.table, entityCol: e.entityCol, cmpCol: e.cmpCol, field: row.field, order: row.order, type };
-        if (e.istTyp) erg = { uid: e.uid, id: Number(row[e.entityCol]), pfad: [s] };
-        else {
-          const w = await hoch(e.uid, Number(row[e.entityCol]), tiefe + 1);
-          erg = w ? { ...w, pfad: [...w.pfad, s] } : null;
+      // Alle Eltern-Zeilen pruefen: Auf Produktion liegen verwaiste Zeilen
+      // (Eltern geloescht, Zeile geblieben). Nur ein existierender Elternteil zaehlt.
+      suche: for (const e of eltern.get(type) ?? []) {
+        const rows = await q(strapi, null, e.table).where({ [e.cmpCol]: id, component_type: type });
+        for (const row of rows) {
+          const parentId = Number(row[e.entityCol]);
+          const s: Schritt = { table: e.table, entityCol: e.entityCol, cmpCol: e.cmpCol, field: row.field, order: row.order, type };
+          if (e.istTyp) {
+            if (!(await existiert(e.uid, parentId))) continue;
+            erg = { uid: e.uid, id: parentId, pfad: [s] };
+            break suche;
+          }
+          if (!(await existiert(e.uid, parentId))) continue;
+          const w = await hoch(e.uid, parentId, tiefe + 1);
+          if (w) {
+            erg = { ...w, pfad: [...w.pfad, s] };
+            break suche;
+          }
         }
-        break;
       }
     }
     hochCache.set(key, erg);
@@ -392,7 +414,9 @@ export async function relinkFromDrafts(strapi: any, opts: RelinkOptions = {}): P
             r.vorhanden += 1;
             continue;
           }
-          if (isToOne(rel) && liveZeilen.length) {
+          let belegt = false;
+          for (const b of liveZeilen) if (await existiert(zielUid, Number(b[rel.targetCol]))) belegt = true;
+          if (isToOne(rel) && belegt) {
             r.uebersprungen += 1;
             notiere(r.hinweise, `${wo}: Einzelverweis live anders belegt`);
             continue;
@@ -407,7 +431,17 @@ export async function relinkFromDrafts(strapi: any, opts: RelinkOptions = {}): P
             const p = paare.get(t);
             if (p) erwartet.add(Number(p.id));
           }
-          const fremd = liveZeilen.filter((b: any) => !erwartet.has(Number(b[rel.targetCol])));
+          // Verwaiste Live-Zeilen (Ziel existiert nicht mehr) zaehlen nicht.
+          const fremd: any[] = [];
+          for (const b of liveZeilen) {
+            const t = Number(b[rel.targetCol]);
+            if (erwartet.has(t)) continue;
+            if (!(await existiert(zielUid, t))) {
+              r.verwaist += 1;
+              continue;
+            }
+            fremd.push(b);
+          }
           if (fremd.length) {
             r.uebersprungen += 1;
             notiere(r.hinweise, `${wo}: Live-Stelle passt nicht zum Entwurf`);
