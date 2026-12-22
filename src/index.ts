@@ -5,6 +5,7 @@ import {
   cascadeUpdateDescendants,
 } from "./utils/treatmentPagePathUtils";
 import { runAsInternalTreatmentPageOp } from "./utils/treatmentPageDeleteGuard";
+import { scheduleNeuuebersetzung } from "./oneShot/neuuebersetzung";
 import {
   hasDraftAndPublish,
   protokolliere,
@@ -681,6 +682,7 @@ export default {
    */
   bootstrap({ strapi }: any) {
     // Component sanitization is handled by Document Service Middleware in register()
-    // No additional setup needed here
+    // Einmalig: tr/ar-Behandlungsseiten neu uebersetzt (22.12.2026)
+    scheduleNeuuebersetzung(strapi);
   },
 };
